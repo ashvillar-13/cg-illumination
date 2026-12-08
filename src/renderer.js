@@ -7,6 +7,8 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Mesh } from '@babylonjs/core/Meshes/mesh'; // added Babylon.js object required
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData'; // added Babylon.js object required
 
 const BASE_URL = import.meta.env.BASE_URL || '/';
 
@@ -27,15 +29,91 @@ class Renderer {
                 models: []
             }
         ];
-        this.active_scene = 0;
-        this.active_light = 0;
+        this.active_scene = 0; // tells us which scene is currently displayed
+        this.active_light = 0; // tells us which light the user selected
         this.shading_alg = 'gouraud';
+
+        // listens for keyboard input to move the selected light (moveLight() method)
+        // aka: whenever user presses a key
+        window.addEventListener('keydown', (event) => {
+            this.moveLight(event);
+        });
 
         this.scenes.forEach((scene, idx) => {
             scene.materials = material_callback(scene.scene);
             scene.ground_mesh = ground_mesh_callback(scene.scene, scene.ground_subdivisions);
-            this['createScene'+ idx](idx);
+            this['createScene' + idx](idx);
         });
+    }
+
+
+    // Added method: Create a custom hexagonal prism made up of 20 triangles:
+    createHexagonalPrism(scene) {
+        let positions = [];
+        let indices = [];
+        let normals = []; // stores the indices of the vertices that form each triangle
+        let uvs = []; // stores the normal vectors used to calculate illumination
+
+        // defines the dimensions of the hexagonal prism
+        let sides = 6;
+        let radius = 0.6;
+        let height = 1.2;
+
+        // create the bottom and top vertices of the prism
+        for (let i = 0; i < sides; i++) {
+            let angle = 2 * Math.PI * i / sides; // calculates the angle of the current vertex in radians. Divide full circle into 6 sides
+
+            // calculates the x and z coordinates using the radius
+            let x = radius * Math.cos(angle); 
+            let z = radius * Math.sin(angle);
+
+            positions.push(x, 0, z); // creates a BOTTOM vertex at y = 0
+            uvs.push(i / sides, 0); // assigns texture coordinates to BOTTOM vertex
+
+            positions.push(x, height, z); // creates a TOP vertex directly above the bottom vertex
+            uvs.push(i / sides, 1); // assigns texture coordinates to TOP vertex 
+        }
+
+        // create two triangles for each side (connect the top and bottom vertices to create the side faces)
+        for (let i = 0; i < sides; i++) {
+            let next = (i + 1) % sides;
+
+            let bottom = i * 2;
+            let top = bottom + 1;
+
+            let nextBottom = next * 2;
+            let nextTop = nextBottom + 1;
+
+            indices.push(bottom, nextBottom, top);
+            indices.push(top, nextBottom, nextTop);
+        }
+
+        // create the top and bottom faces of the prism (each hexagonal face requires 4 triangles)
+        for (let i = 1; i < sides - 1; i++) {
+            indices.push(0, (i + 1) * 2, i * 2); // connect vertices to create a bottom triangle
+
+            indices.push(1, i * 2 + 1, (i + 1) * 2 + 1); // connect vertices to create a top triangle
+        }
+
+        // calculate normal vectors using the vertex positions & triangle indices for illumination
+        VertexData.ComputeNormals(
+            positions, indices, normals,
+            { useRightHandedSystem: true }
+        );
+
+        let vertexData = new VertexData(); // store the model's vertex data
+        vertexData.positions = positions;
+        vertexData.indices = indices;
+        vertexData.normals = normals;
+        vertexData.uvs = uvs;
+
+        let prism = new Mesh('hexagonalPrism', scene); // create a new mesh for hexagonal prism
+        vertexData.applyToMesh(prism); // apply the vertex data to create the 3D shape
+
+        // give each face its own normal vector for flat surfaces (so it doesn't appear rounded)
+        prism.convertToFlatShadedMesh();
+
+        return prism; // complet4ed hexagonal prism
     }
 
     createScene0(scene_idx) {
@@ -109,6 +187,24 @@ class Renderer {
         box.material = materials['illum_' + this.shading_alg];
         current_scene.models.push(box);
 
+        // Create the custom hexagonal prism:
+        let prism = this.createHexagonalPrism(scene);
+
+        prism.position = new Vector3(0.0, 0.0, 0.0);
+
+        // defines the material properties used for illumination 
+        prism.metadata = {
+            mat_color: new Color3(0.85, 0.65, 0.10), // color: gold
+            mat_texture: white_texture,
+            mat_specular: new Color3(0.5, 0.5, 0.5),
+            mat_shininess: 16,
+            texture_scale: new Vector2(1.0, 1.0)
+        };
+
+        prism.material = materials['illum_' + this.shading_alg]; // apply the material based on the selected shading algorithm
+
+        current_scene.models.push(prism); // add the prism to the list of models in current scene 
+
 
         // Animation function - called before each frame gets rendered
         scene.onBeforeRenderObservable.add(() => {
@@ -164,10 +260,46 @@ class Renderer {
             ground_mesh.metadata.height_scalar = scale;
         });
     }
-
+    // method updates the selected light whenever use selects a different light
     setActiveLight(idx) {
         console.log(idx);
         this.active_light = idx;
+    }
+
+    // move the selected light using the keyboard input
+    moveLight(event) {
+        let current_scene = this.scenes[this.active_scene]; // gets the current displayed scene
+        let light = current_scene.lights[this.active_light]; // gets the selected light
+
+        // make sure a selected light exists
+        if (!light) {
+            return;
+        }
+
+        let speed = 0.1; // determines how far light moves per key press (adjust if needed)
+        let key = event.key.toLowerCase(); // allows both uppercase and lowercase keyboard input
+
+        // move along the x-axis
+        if (key === 'a') {
+            light.position.x -= speed; // moves light in the negative x direction
+        } else if (key === 'd') {
+            light.position.x += speed; // moves light in the positive x direction
+        }
+
+        // move along the y-axis
+        else if (key === 'f') {
+            light.position.y -= speed; // moves light in the negative y direction
+        } else if (key === 'r') {
+            light.position.y += speed; // moves light in the positive y direction
+        }
+
+        // move along the z-axis
+        else if (key === 'w') {
+            light.position.z -= speed; // moves light in the negative z direction
+        } else if (key === 's') {
+            light.position.z += speed; // moves light in the positive z direction
+        }
+        console.log(light.position);
     }
 }
 
