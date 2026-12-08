@@ -25,7 +25,31 @@ class Renderer {
                 ambient: new Color3(0.2, 0.2, 0.2),
                 lights: [],
                 models: []
+            },
+            {
+                scene: new Scene(this.engine),
+                background_color: new Color4(0.85, 0.45, 0.25, 1.0),
+                materials: null,
+                ground_subdivisions: [50, 50],
+                ground_mesh: null,
+                camera: null,
+                ambient: new Color3(0.25, 0.18, 0.15),
+                lights: [],
+                models: []
+            },
+            
+            {
+                scene: new Scene(this.engine),
+                background_color: new Color4(0.02, 0.03, 0.10, 1.0),
+                materials: null,
+                ground_subdivisions: [50, 50],
+                ground_mesh: null,
+                camera: null,
+                ambient: new Color3(0.15, 0.17, 0.25),
+                lights: [],
+                models: []
             }
+
         ];
         this.active_scene = 0;
         this.active_light = 0;
@@ -119,6 +143,109 @@ class Renderer {
             this.updateShaderUniforms(scene_idx, materials['illum_' + this.shading_alg]);
             this.updateShaderUniforms(scene_idx, materials['ground_' + this.shading_alg]);
         });
+    }
+
+    setupScene(scene_idx, light_position, light_color, ground_color) {
+        let current_scene = this.scenes[scene_idx];
+        let scene = current_scene.scene;
+        let materials = current_scene.materials;
+        let ground_mesh = current_scene.ground_mesh;
+
+        scene.clearColor = current_scene.background_color;
+        scene.ambientColor = current_scene.ambient;
+        scene.useRightHandedSystem = true;
+
+        current_scene.camera = new UniversalCamera('camera', new Vector3(0.0, 1.8, 10.0), scene);
+        current_scene.camera.setTarget(new Vector3(0.0, 1.8, 0.0));
+        current_scene.camera.upVector = new Vector3(0.0, 1.0, 0.0);
+        current_scene.camera.attachControl(this.canvas, true);
+        current_scene.camera.fov = 35.0 * (Math.PI / 180);
+        current_scene.camera.minZ = 0.1;
+        current_scene.camera.maxZ = 100.0;
+
+        let light = new PointLight('light0', light_position, scene);
+        light.diffuse = light_color;
+        light.specular = light_color;
+        current_scene.lights.push(light);
+
+        ground_mesh.scaling = new Vector3(20.0, 1.0, 20.0);
+        ground_mesh.metadata = {
+            mat_color: ground_color,
+            mat_texture: RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene),
+            mat_specular: new Color3(0.0, 0.0, 0.0),
+            mat_shininess: 1,
+            texture_scale: new Vector2(1.0, 1.0),
+            height_scalar: 1.0,
+            heightmap: new Texture(BASE_URL + 'heightmaps/default.png', scene)
+        };
+        ground_mesh.material = materials['ground_' + this.shading_alg];
+
+        scene.onBeforeRenderObservable.add(() => {
+            this.updateShaderUniforms(scene_idx, materials['illum_' + this.shading_alg]);
+            this.updateShaderUniforms(scene_idx, materials['ground_' + this.shading_alg]);
+        });
+    }
+
+    // 2x2 checkerboard made in code, so no image files are needed
+    checkerTexture(scene, a, b) {
+        let data = new Uint8Array([...a, ...b, ...b, ...a]);
+        return RawTexture.CreateRGBTexture(data, 2, 2, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
+    }
+
+    addModel(scene_idx, mesh, position, scaling, color, texture) {
+        let current_scene = this.scenes[scene_idx];
+        mesh.position = position;
+        mesh.scaling = scaling;
+        mesh.metadata = {
+            mat_color: color,
+            mat_texture: texture,
+            mat_specular: new Color3(0.5, 0.5, 0.5),
+            mat_shininess: 16,
+            texture_scale: new Vector2(2.0, 2.0)
+        };
+        mesh.material = current_scene.materials['illum_' + this.shading_alg];
+        current_scene.models.push(mesh);
+    }
+
+    // Sunset desert
+    createScene1(scene_idx) {
+        this.setupScene(scene_idx, new Vector3(4.0, 4.0, 5.0),
+            new Color3(1.0, 0.6, 0.3), new Color3(0.85, 0.65, 0.35));
+        let scene = this.scenes[scene_idx].scene;
+        let white = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
+        let stripes = this.checkerTexture(scene, [255, 255, 255], [150, 100, 60]);
+
+        // colored only, non-uniform scale
+        this.addModel(scene_idx, CreateBox('pillar', {size: 1}, scene),
+            new Vector3(-2.0, 1.5, 0.0), new Vector3(0.7, 3.0, 0.7), new Color3(0.7, 0.3, 0.2), white);
+        // colored only, non-uniform scale
+        this.addModel(scene_idx, CreateSphere('rock', {segments: 32}, scene),
+            new Vector3(1.8, 1.0, 1.0), new Vector3(2.0, 0.8, 1.2), new Color3(0.6, 0.4, 0.3), white);
+        // textured only
+        this.addModel(scene_idx, CreateBox('crate', {size: 1}, scene),
+            new Vector3(0.0, 1.2, 2.0), new Vector3(1.0, 1.0, 1.0), new Color3(1.0, 1.0, 1.0), stripes);
+    }
+
+    // Night snow
+    createScene2(scene_idx) {
+        this.setupScene(scene_idx, new Vector3(-3.0, 4.0, 5.0),
+            new Color3(0.6, 0.7, 1.0), new Color3(0.9, 0.9, 0.95));
+        let scene = this.scenes[scene_idx].scene;
+        let white = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
+        let checker = this.checkerTexture(scene, [255, 255, 255], [90, 90, 90]);
+        let snow = new Color3(0.95, 0.95, 1.0);
+        let one = new Vector3(1.0, 1.0, 1.0);
+
+        // snowman (colored only)
+        this.addModel(scene_idx, CreateSphere('body', {diameter: 1.4, segments: 32}, scene),
+            new Vector3(-1.0, 1.0, 1.0), one, snow, white);
+        this.addModel(scene_idx, CreateSphere('middle', {diameter: 1.0, segments: 32}, scene),
+            new Vector3(-1.0, 2.0, 1.0), one, snow, white);
+        this.addModel(scene_idx, CreateSphere('head', {diameter: 0.7, segments: 32}, scene),
+            new Vector3(-1.0, 2.7, 1.0), one, snow, white);
+        // colored and textured, non-uniform scale
+        this.addModel(scene_idx, CreateBox('present', {size: 1}, scene),
+            new Vector3(1.5, 1.2, 1.5), new Vector3(1.5, 1.0, 1.0), new Color3(0.8, 0.1, 0.2), checker);
     }
 
     updateShaderUniforms(scene_idx, shader) {
