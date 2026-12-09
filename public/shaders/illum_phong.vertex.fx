@@ -27,5 +27,5 @@ void main() {
     model_normal = normalize(mat3(transpose(inverse(world))) * normal);
     model_uv = uv * texture_scale;
 
-    gl_Position = projection * view * world_pos
+    gl_Position = projection * view * world_pos;
 }

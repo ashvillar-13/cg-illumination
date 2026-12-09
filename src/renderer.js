@@ -239,6 +239,29 @@ class Renderer {
             this.updateShaderUniforms(scene_idx, materials['illum_' + this.shading_alg]);
             this.updateShaderUniforms(scene_idx, materials['ground_' + this.shading_alg]);
         });
+
+        let squares = 16;
+        let board = new Uint8Array(squares * squares * 3);
+        for (let row = 0; row < squares; row++) {
+            for (let col = 0; col < squares; col++) {
+                let shade = (row + col) % 2 === 0 ? 255 : 40;
+                let start = (row * squares + col) * 3;
+                board.fill(shade, start, start + 3);
+            }
+        }
+        ground_mesh.metadata.mat_texture = RawTexture.CreateRGBTexture(
+            board, squares, squares, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
+        ground_mesh.metadata.mat_color = new Color3(0.9, 0.9, 0.9);
+        ground_mesh.metadata.texture_scale = new Vector2(1.0, 1.0);
+        ground_mesh.metadata.height_scalar = 0.0;
+        [[-4.0, -2.0], [3.5, -1.0], [1.5, -5.0]].forEach(([x, z], i) => {
+            this.addModel(scene_idx, this.createHexagonalPrism(scene),
+                new Vector3(x, 0.0, z), new Vector3(0.35, 1.2, 0.35),
+                new Color3(0.45, 0.28, 0.12), white_texture);
+            this.addModel(scene_idx, CreateSphere('leaves' + i, {segments: 24}, scene),
+                new Vector3(x, 2.0, z), new Vector3(1.4, 1.6, 1.4),
+                new Color3(0.15, 0.6, 0.2), white_texture);
+        });
     }
 
     setupScene(scene_idx, light_position, light_color, ground_color) {
@@ -306,20 +329,40 @@ class Renderer {
     // Sunset desert
     createScene1(scene_idx) {
         this.setupScene(scene_idx, new Vector3(4.0, 4.0, 5.0),
-            new Color3(1.0, 0.6, 0.3), new Color3(0.85, 0.65, 0.35));
-        let scene = this.scenes[scene_idx].scene;
-        let white = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
-        let stripes = this.checkerTexture(scene, [255, 255, 255], [150, 100, 60]);
+            new Color3(1.0, 0.65, 0.4), new Color3(0.8, 0.5, 0.25));
+        let current_scene = this.scenes[scene_idx];
+        let scene = current_scene.scene;
+        scene.clearColor = new Color4(0.95, 0.45, 0.25, 1.0); // orange sky
+        current_scene.ground_mesh.metadata.height_scalar = 0.4; // gentle sand
 
-        // colored only, non-uniform scale
-        this.addModel(scene_idx, CreateBox('pillar', {size: 1}, scene),
-            new Vector3(-2.0, 1.5, 0.0), new Vector3(0.7, 3.0, 0.7), new Color3(0.7, 0.3, 0.2), white);
-        // colored only, non-uniform scale
-        this.addModel(scene_idx, CreateSphere('rock', {segments: 32}, scene),
-            new Vector3(1.8, 1.0, 1.0), new Vector3(2.0, 0.8, 1.2), new Color3(0.6, 0.4, 0.3), white);
-        // textured only
+        let white = RawTexture.CreateRGBTexture(new Uint8Array([255, 255, 255]), 1, 1, scene);
+        let pattern = this.checkerTexture(scene, [255, 255, 255], [150, 100, 60]);
+        let one = new Vector3(1.0, 1.0, 1.0);
+
+        // setting sun
+        this.addModel(scene_idx, CreateSphere('sun', {diameter: 2.5, segments: 32}, scene),
+            new Vector3(2.0, 2.2, -9.0), one, new Color3(1.0, 0.85, 0.3), white);
+        // distant dunes (stretched spheres)
+        this.addModel(scene_idx, CreateSphere('dune_left', {segments: 32}, scene),
+            new Vector3(-5.0, 0.0, -7.0), new Vector3(9.0, 2.5, 3.0), new Color3(0.45, 0.2, 0.2), white);
+        this.addModel(scene_idx, CreateSphere('dune_right', {segments: 32}, scene),
+            new Vector3(5.0, 0.0, -6.0), new Vector3(8.0, 1.8, 3.0), new Color3(0.6, 0.3, 0.2), white);
+        // cactus
+        this.addModel(scene_idx, this.createHexagonalPrism(scene),
+            new Vector3(-2.0, 0.0, 1.0), new Vector3(0.5, 2.0, 0.5), new Color3(0.2, 0.5, 0.25), white);
+        // textured crate
         this.addModel(scene_idx, CreateBox('crate', {size: 1}, scene),
-            new Vector3(0.0, 1.2, 2.0), new Vector3(1.0, 1.0, 1.0), new Color3(1.0, 1.0, 1.0), stripes);
+            new Vector3(1.5, 0.7, 2.0), one, new Color3(1.0, 1.0, 1.0), pattern);
+        let green = new Color3(0.2, 0.5, 0.25);
+        [[-3.8, -1.0, 1.6], [3.2, 0.0, 1.9], [0.0, -3.0, 1.4]].forEach(([x, z, tall], i) => {
+            this.addModel(scene_idx, this.createHexagonalPrism(scene),
+                new Vector3(x, 0.0, z), new Vector3(0.4, tall, 0.4), green, white);
+            // side arm: one piece out, one piece up
+            this.addModel(scene_idx, CreateBox('arm' + i, {size: 1}, scene),
+                new Vector3(x + 0.4, tall * 0.6, z), new Vector3(0.6, 0.2, 0.2), green, white);
+            this.addModel(scene_idx, CreateBox('tip' + i, {size: 1}, scene),
+                new Vector3(x + 0.6, tall * 0.6 + 0.3, z), new Vector3(0.2, 0.7, 0.2), green, white);
+        });
     }
 
     // Night snow
@@ -342,6 +385,38 @@ class Renderer {
         // colored and textured, non-uniform scale
         this.addModel(scene_idx, CreateBox('present', {size: 1}, scene),
             new Vector3(1.5, 1.2, 1.5), new Vector3(1.5, 1.0, 1.0), new Color3(0.8, 0.1, 0.2), checker);
+        this.addModel(scene_idx, CreateBox('present2', {size: 1}, scene),
+            new Vector3(0.4, 1.0, 2.5), new Vector3(0.7, 0.7, 0.7), new Color3(0.1, 0.6, 0.2), checker);
+        this.addModel(scene_idx, CreateBox('present3', {size: 1}, scene),
+            new Vector3(2.8, 1.3, 0.0), new Vector3(0.8, 1.6, 0.8), new Color3(0.9, 0.7, 0.1), checker);
+            this.scenes[scene_idx].ground_mesh.metadata.height_scalar = 0.3;
+        let black = new Color3(0.08, 0.08, 0.12);
+        let orange = new Color3(1.0, 0.55, 0.1);
+        let part = (mesh, x, y, z, sx, sy, sz, color, texture = white) => {
+            this.addModel(scene_idx, mesh, new Vector3(x, y, z), new Vector3(sx, sy, sz), color, texture);
+        };
+        let ball = (name) => CreateSphere(name, {segments: 24}, scene);
+
+        // igloo: block-patterned dome with a dark door
+        let blocks = this.checkerTexture(scene, [255, 255, 255], [180, 200, 230]);
+        part(ball('igloo'), -3.0, 0.2, 0.0, 2.6, 2.4, 2.4, snow, blocks);
+        part(ball('door'), -3.0, 0.4, 1.15, 0.8, 1.0, 0.3, black);
+
+        // penguin
+        part(ball('p_body'), 0.5, 0.8, 4.0, 0.7, 1.0, 0.6, black);
+        part(ball('p_belly'), 0.5, 0.75, 4.22, 0.5, 0.75, 0.3, snow);
+        part(ball('p_head'), 0.5, 1.45, 4.0, 0.5, 0.5, 0.5, black);
+        part(ball('p_eye1'), 0.4, 1.52, 4.23, 0.09, 0.09, 0.09, snow);
+        part(ball('p_eye2'), 0.6, 1.52, 4.23, 0.09, 0.09, 0.09, snow);
+        part(ball('p_beak'), 0.5, 1.4, 4.28, 0.14, 0.09, 0.2, orange);
+        part(ball('p_foot1'), 0.32, 0.3, 4.2, 0.25, 0.1, 0.35, orange);
+        part(ball('p_foot2'), 0.68, 0.3, 4.2, 0.25, 0.1, 0.35, orange);
+        for (let i = 0; i < 40; i++) {
+            let x = ((i * 37) % 100) / 10 - 5;
+            let y = ((i * 53) % 40) / 10 + 0.5;
+            let z = ((i * 29) % 60) / 10 - 2;
+            part(ball('flake' + i), x, y, z, 0.07, 0.07, 0.07, snow);
+        }
     }
 
     updateShaderUniforms(scene_idx, shader) {

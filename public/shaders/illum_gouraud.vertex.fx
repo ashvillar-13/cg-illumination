@@ -30,43 +30,24 @@ out vec3 diffuse_illum;
 out vec3 specular_illum;
 
 void main() {
-    // Transform vertex position into world space
+    
     vec4 world_pos = world * vec4(position, 1.0);
-
-    // Transform normal into world space
     mat3 normal_matrix = transpose(inverse(mat3(world)));
     vec3 N = normalize(normal_matrix * normal);
-
-    // Initialize diffuse and specular illumination
+    vec3 V = normalize(camera_position - world_pos.xyz);
     diffuse_illum = vec3(0.0);
     specular_illum = vec3(0.0);
 
-    // Only use the first point light
-    if (num_lights > 0) {
-        // Direction from vertex to light
-        vec3 L = normalize(light_positions[0] - world_pos.xyz);
-
-        // Direction from vertex to camera
-        vec3 V = normalize(camera_position - world_pos.xyz);
-
-        // Calculate diffuse illumination
+    for (int i = 0; i < num_lights && i < 8; i++) {
+        vec3 L = normalize(light_positions[i] - world_pos.xyz);
         float diffuse = max(dot(N, L), 0.0);
-        diffuse_illum = light_colors[0] * diffuse;
-
-        // Calculate specular illumination
+        diffuse_illum += light_colors[i] * diffuse;
         if (diffuse > 0.0) {
             vec3 R = reflect(-L, N);
-
-            float specular = pow(
-                max(dot(R, V), 0.0),
-                mat_shininess
-            );
-
-            specular_illum = light_colors[0] * specular;
+            specular_illum += light_colors[i] * pow(max(dot(R, V), 0.0), mat_shininess);
         }
     }
 
-    model_uv = uv * texture_scale; // Pass texture coordinates to fragment shader
-
-    gl_Position = projection * view * world_pos; // Project vertex onto screen
+    model_uv = uv * texture_scale;
+    gl_Position = projection * view * world_pos;
 }
