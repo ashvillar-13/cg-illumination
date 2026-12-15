@@ -286,6 +286,10 @@ class Renderer {
         light.diffuse = light_color;
         light.specular = light_color;
         current_scene.lights.push(light);
+        let light_two = new PointLight('light1', new Vector3(0.0, 3.0, 0.0), scene);
+        light_two.diffuse = new Color3(0.5, 0.5, 0.5);
+        light_two.specular = new Color3(0.5, 0.5, 0.5);
+        current_scene.lights.push(light_two);
 
         ground_mesh.scaling = new Vector3(20.0, 1.0, 20.0);
         ground_mesh.metadata = {
